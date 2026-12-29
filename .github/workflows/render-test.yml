@@ -1,20 +1,16 @@
-
-name: Roblox Aura Reel - Engine Check
+name: Roblox Aura Reel - Render Test
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  engine-check:
-    name: Check Project
+  render-test:
+    name: Setup engine and render 12-second draft
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -25,24 +21,27 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Inspect project
+      - name: Verify engine files
         run: |
-          echo "===== PROJECT ROOT ====="
-          ls -la
+          test -f package.json
+          test -f setup.mjs
+          test -f render.mjs
+          test -f film_wild.js
+          echo "Engine files found."
 
-          echo "===== PROJECT FILES ====="
-          find . -maxdepth 4 -type f \
-            ! -path "./.git/*" | sort | head -300
+      - name: Install engine, browser, FFmpeg, and bake 3D shapes
+        run: node setup.mjs
 
-      - name: Check Node project
+      - name: Render 12-second draft
         run: |
-          if [ -f package.json ]; then
-            echo "package.json FOUND"
-            node -e "console.log(require('./package.json'))"
-          else
-            echo "package.json NOT FOUND"
-            echo "Project inspection completed."
-          fi
+          mkdir -p out
+          S=0.25 Q=0.3 M=./film_wild.js LEN=12 node render.mjs video out/draft.mp4 2
+          test -s out/draft.mp4
 
-      - name: Finish check
-        run: echo "Engine inspection workflow completed."
+      - name: Upload rendered draft
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roblox-aura-reel-draft
+          path: out/draft.mp4
+          if-no-files-found: warn

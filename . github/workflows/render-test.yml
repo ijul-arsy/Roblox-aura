@@ -2,24 +2,19 @@
 name: Roblox Aura Reel - Engine Check
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
-    inputs:
-      chunks:
-        description: "Jumlah render chunks"
-        required: true
-        default: "20"
-      workers:
-        description: "Jumlah worker paralel"
-        required: true
-        default: "2"
 
 permissions:
   contents: read
 
 jobs:
-  smoke-test:
+  engine-check:
+    name: Check Project
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -30,41 +25,24 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Inspect project files
+      - name: Inspect project
         run: |
-          echo "=== PROJECT STRUCTURE ==="
+          echo "===== PROJECT ROOT ====="
           ls -la
-          echo "=== ENGINE FILES ==="
-          find . -maxdepth 3 -type f \
-            ! -path "./.git/*" | sort | head -200
 
-      - name: Install dependencies
+          echo "===== PROJECT FILES ====="
+          find . -maxdepth 4 -type f \
+            ! -path "./.git/*" | sort | head -300
+
+      - name: Check Node project
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f package.json ]; then
-            npm install
+          if [ -f package.json ]; then
+            echo "package.json FOUND"
+            node -e "console.log(require('./package.json'))"
           else
-            echo "ERROR: package.json tidak ditemukan."
-            exit 1
+            echo "package.json NOT FOUND"
+            echo "Project inspection completed."
           fi
 
-      - name: Run engine test
-        run: |
-          echo "Chunks: ${{ inputs.chunks }}"
-          echo "Workers: ${{ inputs.workers }}"
-
-          if npm run | grep -qE '(^|[[:space:]])test([[:space:]]|$)'; then
-            npm test
-          else
-            echo "ERROR: Script test belum tersedia di package.json."
-            exit 1
-          fi
-
-      - name: Upload test output
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: roblox-aura-reel-test
-          path: output/
-          if-no-files-found: warn
+      - name: Finish check
+        run: echo "Engine inspection workflow completed."

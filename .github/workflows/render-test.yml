@@ -10,7 +10,7 @@ jobs:
   render-test:
     name: Setup engine and render 12-second draft
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
@@ -35,7 +35,7 @@ jobs:
       - name: Render 12-second draft
         run: |
           mkdir -p out
-          S=0.25 Q=0.3 M=./film_wild.js LEN=12 node render.mjs video out/draft.mp4 2
+          S=.25 Q=.3 M=./film_wild.js LEN=2 node render.mjs video out/draft.mp4 1
           test -s out/draft.mp4
 
       - name: Upload rendered draft

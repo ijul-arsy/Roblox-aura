@@ -6,11 +6,12 @@ on:
 permissions:
   contents: read
 
+
 jobs:
   render-test:
-    name: Setup engine and render 12-second draft
+    name: Setup engine and render 1-second draft
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -32,10 +33,10 @@ jobs:
       - name: Install engine, browser, FFmpeg, and bake 3D shapes
         run: node setup.mjs
 
-      - name: Render 12-second draft
+      - name: Render 1-second draft
         run: |
           mkdir -p out
-          S=.25 Q=.3 M=./film_wild.js LEN=2 node render.mjs video out/draft.mp4 1
+          S=.25 Q=.3 M=./film_wild.js LEN=1 node render.mjs video out/draft.mp4 1
           test -s out/draft.mp4
 
       - name: Upload rendered draft

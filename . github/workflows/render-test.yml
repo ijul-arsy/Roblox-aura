@@ -1,5 +1,6 @@
 
-name: Roblox Aura Reel - Smoke Test
+
+name: Roblox Aura Reel - Engine Check
 
 on:
   workflow_dispatch:
@@ -12,6 +13,9 @@ on:
         description: "Jumlah worker paralel"
         required: true
         default: "2"
+
+permissions:
+  contents: read
 
 jobs:
   smoke-test:
@@ -26,18 +30,37 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: npm
-          cache-dependency-path: package-lock.json
+
+      - name: Inspect project files
+        run: |
+          echo "=== PROJECT STRUCTURE ==="
+          ls -la
+          echo "=== ENGINE FILES ==="
+          find . -maxdepth 3 -type f \
+            ! -path "./.git/*" | sort | head -200
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f package.json ]; then
+            npm install
+          else
+            echo "ERROR: package.json tidak ditemukan."
+            exit 1
+          fi
 
       - name: Run engine test
         run: |
-          mkdir -p output
-          echo "Chunks requested: ${{ inputs.chunks }}"
-          echo "Workers requested: ${{ inputs.workers }}"
-          npm test
+          echo "Chunks: ${{ inputs.chunks }}"
+          echo "Workers: ${{ inputs.workers }}"
+
+          if npm run | grep -qE '(^|[[:space:]])test([[:space:]]|$)'; then
+            npm test
+          else
+            echo "ERROR: Script test belum tersedia di package.json."
+            exit 1
+          fi
 
       - name: Upload test output
         if: always()

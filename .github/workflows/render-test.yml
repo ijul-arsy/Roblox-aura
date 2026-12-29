@@ -1,0 +1,48 @@
+
+name: Roblox Aura Reel - Engine Check
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine-check:
+    name: Check Project
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Inspect project
+        run: |
+          echo "===== PROJECT ROOT ====="
+          ls -la
+
+          echo "===== PROJECT FILES ====="
+          find . -maxdepth 4 -type f \
+            ! -path "./.git/*" | sort | head -300
+
+      - name: Check Node project
+        run: |
+          if [ -f package.json ]; then
+            echo "package.json FOUND"
+            node -e "console.log(require('./package.json'))"
+          else
+            echo "package.json NOT FOUND"
+            echo "Project inspection completed."
+          fi
+
+      - name: Finish check
+        run: echo "Engine inspection workflow completed."

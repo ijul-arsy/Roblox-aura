@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "latest",
+    "@modelcontextprotocol/node": "latest"
     "zod": "^4.0.0",
     "puppeteer-core": "^26.3.0",
     "three": "^0.188.0"

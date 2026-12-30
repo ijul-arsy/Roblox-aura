@@ -45,7 +45,7 @@ jobs:
           FRAME_TIMEOUT_MS: "180000"
         run: |
           mkdir -p out
-          S=.125 Q=.1 M=./film_wild.js LEN=1 node render.mjs video out/draft.mp4 1
+          S=1 Q=1 M=./film_wild.js LEN=1 node render.mjs video out/draft.mp4 1
           test -s out/draft.mp4
 
       - name: Render Ijul character sheet

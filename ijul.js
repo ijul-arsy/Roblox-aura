@@ -11,6 +11,12 @@ export function ijul(){
   const silver=mat(5,{cA:[.72,.76,.82],kA:.25,kB:.12});
   const darkSilver=mat(5,{cA:[.32,.35,.40],kA:.35,kB:.10});
 
+  // Keep the face clearly human-skin toned; only hair and clothing are black.
+  const faceSkin=mat(2,{vc:1,cA:[.76,.57,.45],kA:1,kB:2,uF:[0,.3,0,0],uE:[0,0,1,-1]});
+  H.face=faceSkin;
+  const faceMesh=H.head.children.find(o=>o.name==="head");
+  if(faceMesh){faceMesh.material=faceSkin;faceMesh.castShadow=false;faceMesh.receiveShadow=false;}
+
   // Remove Nox's hood/scarf-like pieces and recolor the existing long coat,
   // shirt, sleeves, trousers and boots to the reference's all-black outfit.
   if(H.torso.children[1]) H.torso.children[1].visible=false; // hood
@@ -34,9 +40,11 @@ export function ijul(){
   const oldHair=H.head.children.find(o=>o.name==="nHair");
   if(oldHair) oldHair.visible=false;
   const cap=M(new THREE.SphereGeometry(1,24,18),hairMat,[0,1.42,-.02],H.head,{s:[1.24,.82,1.08]});
+  cap.castShadow=false;cap.receiveShadow=false;
   const lock=(x,y,z,sx,sy,sz,rz=0,rx=0)=>{
     const g=M(new THREE.ConeGeometry(1,1.65,7,1),hairMat,[x,y,z],H.head,{s:[sx,sy,sz],r:[rx,0,rz]});
     g.position.y-=.18;
+    g.castShadow=false;g.receiveShadow=false;
     return g;
   };
   // Side and rear layers create a shaggy silhouette instead of tall spikes.

@@ -46,6 +46,7 @@ const server = http.createServer(async (req, res) => {
   const sink = sinks.get(url);
 
   if (!sink) {
+    console.error("UNKNOWN RENDER ENDPOINT:", url);
     res.writeHead(404);
     res.end("Render endpoint not found");
     return;
@@ -143,7 +144,17 @@ async function attachFiles(page) {
 
   session.on("Fetch.requestPaused", async event => {
     try {
-      const url = decodeURIComponent(new URL(event.request.url).pathname);
+      // Penting: POST harus diteruskan ke server render.
+      if (event.request.method === "POST") {
+        await session.send("Fetch.continueRequest", {
+          requestId: event.requestId
+        });
+        return;
+      }
+
+      const url = decodeURIComponent(
+        new URL(event.request.url).pathname
+      );
 
       if (url === "/favicon.ico") {
         await session.send("Fetch.fulfillRequest", {
@@ -167,7 +178,8 @@ async function attachFiles(page) {
         !relativeCheck.startsWith("..") &&
         !path.isAbsolute(relativeCheck);
 
-      const exists = safe &&
+      const exists =
+        safe &&
         fs.existsSync(file) &&
         fs.statSync(file).isFile();
 
@@ -186,7 +198,8 @@ async function attachFiles(page) {
         responseCode: 200,
         responseHeaders: [{
           name: "content-type",
-          value: MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream"
+          value: MIME[path.extname(file).toLowerCase()] ??
+            "application/octet-stream"
         }],
         body: fs.readFileSync(file).toString("base64")
       });
@@ -219,24 +232,40 @@ async function openBrowser() {
   const page = await instance.newPage();
 
   page.on("pageerror", error => {
-    console.error("PAGE ERROR:", String(error.stack ?? error).slice(0, 1500));
+    console.error(
+      "PAGE ERROR:",
+      String(error.stack ?? error).slice(0, 1500)
+    );
   });
 
   page.on("console", message => {
-    if (message.type() === "error" || message.text().startsWith("!")) {
-      console.log("BROWSER:", message.text().slice(0, 1500));
+    if (
+      message.type() === "error" ||
+      message.text().startsWith("!")
+    ) {
+      console.log(
+        "BROWSER:",
+        message.text().slice(0, 1500)
+      );
     }
   });
 
   page.on("requestfailed", request => {
-    console.log("REQUEST FAILED:", request.url(), request.failure()?.errorText);
+    console.log(
+      "REQUEST FAILED:",
+      request.url(),
+      request.failure()?.errorText
+    );
   });
 
   await attachFiles(page);
 
   await page.goto(
     `${BASE}/film.html?w=${WIDTH}&h=${HEIGHT}&q=${QUALITY}&m=${FILM}`,
-    { waitUntil: "load", timeout: 180000 }
+    {
+      waitUntil: "load",
+      timeout: 180000
+    }
   );
 
   await page.waitForFunction(
@@ -251,7 +280,6 @@ async function openBrowser() {
 
 async function renderFrame(page, frame, endpoint) {
   const time = frame / FPS;
-
   let timer;
 
   try {
@@ -366,11 +394,14 @@ async function renderVideo() {
   }
 
   const requestedChunks = Number(process.env.CHUNKS ?? 0);
+
   const chunkFrames = Number(
     process.env.CHUNK_FRAMES ??
-    (requestedChunks > 0
-      ? Math.ceil(totalFrames / requestedChunks)
-      : 48)
+    (
+      requestedChunks > 0
+        ? Math.ceil(totalFrames / requestedChunks)
+        : 48
+    )
   );
 
   if (chunkFrames < 1) {
@@ -379,7 +410,11 @@ async function renderVideo() {
 
   const jobs = [];
 
-  for (let start = startFrame; start < endFrame; start += chunkFrames) {
+  for (
+    let start = startFrame;
+    start < endFrame;
+    start += chunkFrames
+  ) {
     jobs.push([
       start,
       Math.min(endFrame, start + chunkFrames)
@@ -390,7 +425,8 @@ async function renderVideo() {
 
   log(
     `RENDER PLAN: ${jobs.length} chunks, ` +
-    `${chunkFrames} frames/chunk, ${workers} browser worker(s)`
+    `${chunkFrames} frames/chunk, ` +
+    `${workers} browser worker(s)`
   );
 
   let done = 0;
@@ -398,7 +434,9 @@ async function renderVideo() {
   const chunkFiles = [];
 
   for (const [start, end] of jobs) {
-    chunkFiles.push(path.join(tempDirectory, `${start}.mp4`));
+    chunkFiles.push(
+      path.join(tempDirectory, `${start}.mp4`)
+    );
 
     if (
       resume &&
@@ -426,8 +464,16 @@ async function renderVideo() {
         while (queue.length) {
           const [a, z] = queue.shift();
 
-          const chunkFile = path.join(tempDirectory, `${a}.mp4`);
-          const doneFile = path.join(tempDirectory, `${a}.ok`);
+          const chunkFile = path.join(
+            tempDirectory,
+            `${a}.mp4`
+          );
+
+          const doneFile = path.join(
+            tempDirectory,
+            `${a}.ok`
+          );
+
           const endpoint = `/v${a}`;
 
           const encoder = createEncoder(chunkFile, [
@@ -446,12 +492,17 @@ async function renderVideo() {
 
           try {
             for (let i = a; i < z; i++) {
-              console.log(`RENDERING FRAME ${i + 1}/${totalFrames}`);
+              console.log(
+                `RENDERING FRAME ${i + 1}/${totalFrames}`
+              );
 
               await renderFrame(page, i, endpoint);
 
               done++;
-              console.log(`FRAME DONE ${done}/${totalFrames}`);
+
+              console.log(
+                `FRAME DONE ${done}/${totalFrames}`
+              );
             }
 
             sinks.delete(endpoint);
@@ -515,7 +566,9 @@ async function renderVideo() {
 
   log(`VIDEO SELESAI: ${outputAbsolute}`);
   log(`Total frame: ${totalFrames}`);
-  log(`Durasi proses: ${((Date.now() - startedAt) / 1000).toFixed(1)} detik`);
+  log(
+    `Durasi proses: ${((Date.now() - startedAt) / 1000).toFixed(1)} detik`
+  );
 }
 
 try {

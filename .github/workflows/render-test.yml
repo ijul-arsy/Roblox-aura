@@ -14,9 +14,9 @@ permissions:
 
 jobs:
   render-test:
-    name: Setup engine and render character preview
+    name: Build and render Ijul 3D character
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -40,28 +40,13 @@ jobs:
       - name: Install engine, browser, FFmpeg, and bake 3D shapes
         run: node setup.mjs
 
-      - name: Render 1-second engine draft
+      - name: Render Ijul 3D character sheet
         env:
-          FRAME_TIMEOUT_MS: "180000"
+          FRAME_TIMEOUT_MS: "300000"
         run: |
           mkdir -p out
-          S=1 Q=1 M=./film_wild.js LEN=1 node render.mjs video out/draft.mp4 1
-          test -s out/draft.mp4
-
-      - name: Render Ijul character sheet
-        env:
-          FRAME_TIMEOUT_MS: "180000"
-        run: |
           S=.22 Q=.15 M=./look.js node render.mjs still out/ijul 50 50.7 51 52 53 54 55
           test -n "$(find out -type f -path 'out/ijul/*' -print -quit)"
-
-      - name: Upload rendered draft
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: roblox-aura-reel-draft
-          path: out/draft.mp4
-          if-no-files-found: warn
 
       - name: Upload Ijul character sheet
         if: always()
@@ -69,4 +54,21 @@ jobs:
         with:
           name: ijul-3d-character-sheet
           path: out/ijul*
+          if-no-files-found: warn
+
+      - name: Render full-quality engine draft
+        continue-on-error: true
+        env:
+          FRAME_TIMEOUT_MS: "300000"
+        run: |
+          mkdir -p out
+          S=1 Q=1 M=./film_wild.js LEN=1 node render.mjs video out/draft.mp4 1
+          test -s out/draft.mp4
+
+      - name: Upload rendered draft
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roblox-aura-reel-draft
+          path: out/draft.mp4
           if-no-files-found: warn

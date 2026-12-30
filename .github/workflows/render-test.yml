@@ -2,6 +2,12 @@ name: Roblox Aura Reel - Render Test
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ijul.js"
+      - "look.js"
+      - ".github/workflows/render-test.yml"
 
 permissions:
   contents: read

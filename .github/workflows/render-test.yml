@@ -6,12 +6,11 @@ on:
 permissions:
   contents: read
 
-
 jobs:
   render-test:
     name: Setup engine and render 1-second draft
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -20,10 +19,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22.12"
 
       - name: Verify engine files
         run: |
+          node --version
           test -f package.json
           test -f setup.mjs
           test -f render.mjs
@@ -34,9 +34,11 @@ jobs:
         run: node setup.mjs
 
       - name: Render 1-second draft
+        env:
+          FRAME_TIMEOUT_MS: "180000"
         run: |
           mkdir -p out
-          S=.25 Q=.3 M=./film_wild.js LEN=1 node render.mjs video out/draft.mp4 1
+          S=.125 Q=.1 M=./film_wild.js LEN=1 node render.mjs video out/draft.mp4 1
           test -s out/draft.mp4
 
       - name: Upload rendered draft

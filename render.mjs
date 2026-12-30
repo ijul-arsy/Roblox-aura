@@ -21,7 +21,7 @@ const FFMPEG = ffmpeg();
 const BROWSER = browser();
 
 if (!FFMPEG || !BROWSER) {
-  throw new Error("FFmpeg atau browser tidak ditemukan. Jalankan node setup.mjs terlebih dahulu.");
+  throw new Error("FFmpeg atau browser tidak ditemukan. Jalankan node setup.mjs.");
 }
 
 if (!["video", "still"].includes(mode)) {
@@ -29,13 +29,15 @@ if (!["video", "still"].includes(mode)) {
 }
 
 if (!output) {
-  throw new Error("Lokasi output belum diberikan.");
+  throw new Error("Output belum ditentukan.");
 }
 
 const sinks = new Map();
 
 const server = http.createServer(async (req, res) => {
-  const url = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  const url = decodeURIComponent(
+    new URL(req.url, "http://localhost").pathname
+  );
 
   if (req.method !== "POST") {
     res.writeHead(404);
@@ -46,9 +48,9 @@ const server = http.createServer(async (req, res) => {
   const sink = sinks.get(url);
 
   if (!sink) {
-    console.error("UNKNOWN RENDER ENDPOINT:", url);
+    console.error("UNKNOWN POST ENDPOINT:", url);
     res.writeHead(404);
-    res.end("Render endpoint not found");
+    res.end("Unknown render endpoint");
     return;
   }
 
@@ -59,14 +61,20 @@ const server = http.createServer(async (req, res) => {
       chunks.push(chunk);
     }
 
-    await sink(Buffer.concat(chunks));
+    const data = Buffer.concat(chunks);
+
+    if (!data.length) {
+      throw new Error("Frame kosong diterima.");
+    }
+
+    await sink(data);
 
     res.writeHead(200);
     res.end("ok");
   } catch (error) {
-    console.error("POST ERROR:", error);
+    console.error("FRAME UPLOAD ERROR:", error);
     res.writeHead(500);
-    res.end("Render failed");
+    res.end("Frame upload failed");
   }
 });
 
@@ -101,7 +109,11 @@ function waitForProcess(child) {
       if (code === 0) {
         resolve();
       } else {
-        reject(new Error(`FFmpeg berhenti. Code: ${code}, signal: ${signal}`));
+        reject(
+          new Error(
+            `FFmpeg berhenti. Code: ${code}, signal: ${signal}`
+          )
+        );
       }
     });
   });
@@ -111,7 +123,7 @@ function createEncoder(file, extraArgs = []) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
 
   const child = spawn(FFMPEG, [
-    "-v", "error",
+    "-v", "warning",
     "-y",
     "-f", "rawvideo",
     "-pix_fmt", "rgba",
@@ -126,16 +138,66 @@ function createEncoder(file, extraArgs = []) {
   });
 
   const finished = waitForProcess(child);
+  finished.catch(() => {});
 
   return { child, finished };
 }
 
 async function writeFrame(encoder, data) {
-  if (!encoder.child.stdin.write(data)) {
+  const child = encoder.child;
+
+  if (child.stdin.destroyed || child.stdin.writableEnded) {
+    throw new Error("Input FFmpeg sudah tertutup.");
+  }
+
+  if (!child.stdin.write(data)) {
     await new Promise((resolve, reject) => {
-      encoder.child.stdin.once("drain", resolve);
-      encoder.child.stdin.once("error", reject);
+      child.stdin.once("drain", resolve);
+      child.stdin.once("error", reject);
     });
+  }
+}
+
+async function closeEncoder(encoder) {
+  const child = encoder.child;
+
+  if (!child.stdin.destroyed && !child.stdin.writableEnded) {
+    child.stdin.end();
+  }
+
+  await encoder.finished;
+}
+
+async function stopEncoder(encoder) {
+  const child = encoder.child;
+
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+
+  if (!child.stdin.destroyed && !child.stdin.writableEnded) {
+    child.stdin.end();
+  }
+
+  const result = await Promise.race([
+    encoder.finished.then(
+      () => "closed",
+      error => {
+        console.error("FFMPEG EXIT:", error.message);
+        return "closed";
+      }
+    ),
+    new Promise(resolve => setTimeout(() => resolve("timeout"), 5000))
+  ]);
+
+  if (result === "timeout") {
+    console.error("FFmpeg tidak berhenti normal. Mengirim SIGTERM.");
+    child.kill("SIGTERM");
+
+    await Promise.race([
+      encoder.finished.catch(() => {}),
+      new Promise(resolve => setTimeout(resolve, 5000))
+    ]);
   }
 }
 
@@ -144,7 +206,7 @@ async function attachFiles(page) {
 
   session.on("Fetch.requestPaused", async event => {
     try {
-      // Penting: POST harus diteruskan ke server render.
+      // POST frame tidak dicegat sebagai file statis.
       if (event.request.method === "POST") {
         await session.send("Fetch.continueRequest", {
           requestId: event.requestId
@@ -171,12 +233,12 @@ async function attachFiles(page) {
       }
 
       const file = path.resolve(ROOT, relative);
-      const relativeCheck = path.relative(ROOT, file);
+      const check = path.relative(ROOT, file);
 
       const safe =
-        relativeCheck !== "" &&
-        !relativeCheck.startsWith("..") &&
-        !path.isAbsolute(relativeCheck);
+        check !== "" &&
+        !check.startsWith("..") &&
+        !path.isAbsolute(check);
 
       const exists =
         safe &&
@@ -184,7 +246,7 @@ async function attachFiles(page) {
         fs.statSync(file).isFile();
 
       if (!exists) {
-        console.log("404:", url);
+        console.log("404 STATIC FILE:", url);
 
         await session.send("Fetch.fulfillRequest", {
           requestId: event.requestId,
@@ -204,7 +266,7 @@ async function attachFiles(page) {
         body: fs.readFileSync(file).toString("base64")
       });
     } catch (error) {
-      console.error("FILE ERROR:", error);
+      console.error("FILE INTERCEPTION ERROR:", error);
 
       await session.send("Fetch.failRequest", {
         requestId: event.requestId,
@@ -213,10 +275,17 @@ async function attachFiles(page) {
     }
   });
 
+  // Hanya pola file aset. Jangan gunakan BASE + "/*".
   await session.send("Fetch.enable", {
-    patterns: [{
-      urlPattern: `${BASE}/*`
-    }]
+    patterns: [
+      { urlPattern: "*/film.html*" },
+      { urlPattern: "*.js*" },
+      { urlPattern: "*.mjs*" },
+      { urlPattern: "*.json*" },
+      { urlPattern: "*/mesh/*" },
+      { urlPattern: "*/img/*" },
+      { urlPattern: "*/favicon.ico" }
+    ]
   });
 }
 
@@ -229,70 +298,73 @@ async function openBrowser() {
     protocolTimeout: 600000
   });
 
-  const page = await instance.newPage();
+  try {
+    const page = await instance.newPage();
 
-  page.on("pageerror", error => {
-    console.error(
-      "PAGE ERROR:",
-      String(error.stack ?? error).slice(0, 1500)
-    );
-  });
-
-  page.on("console", message => {
-    if (
-      message.type() === "error" ||
-      message.text().startsWith("!")
-    ) {
-      console.log(
-        "BROWSER:",
-        message.text().slice(0, 1500)
+    page.on("pageerror", error => {
+      console.error(
+        "PAGE ERROR:",
+        String(error.stack ?? error).slice(0, 2000)
       );
-    }
-  });
+    });
 
-  page.on("requestfailed", request => {
-    console.log(
-      "REQUEST FAILED:",
-      request.url(),
-      request.failure()?.errorText
+    page.on("console", message => {
+      if (message.type() === "error") {
+        console.error(
+          "BROWSER:",
+          message.text().slice(0, 2000)
+        );
+      }
+    });
+
+    page.on("requestfailed", request => {
+      console.error(
+        "REQUEST FAILED:",
+        request.url(),
+        request.failure()?.errorText
+      );
+    });
+
+    await attachFiles(page);
+
+    await page.goto(
+      `${BASE}/film.html?w=${WIDTH}&h=${HEIGHT}&q=${QUALITY}&m=${FILM}`,
+      {
+        waitUntil: "load",
+        timeout: 180000
+      }
     );
-  });
 
-  await attachFiles(page);
+    await page.waitForFunction(
+      "window.ready",
+      { timeout: 180000 }
+    );
 
-  await page.goto(
-    `${BASE}/film.html?w=${WIDTH}&h=${HEIGHT}&q=${QUALITY}&m=${FILM}`,
-    {
-      waitUntil: "load",
-      timeout: 180000
-    }
-  );
+    log("Browser ready");
 
-  await page.waitForFunction(
-    "window.ready",
-    { timeout: 180000 }
-  );
-
-  log("Browser ready");
-
-  return { instance, page };
+    return { instance, page };
+  } catch (error) {
+    await instance.close();
+    throw error;
+  }
 }
 
 async function renderFrame(page, frame, endpoint) {
-  const time = frame / FPS;
   let timer;
 
   try {
     await Promise.race([
       page.evaluate(
         (t, u) => window.shot(t, u),
-        time,
+        frame / FPS,
         endpoint
       ),
 
       new Promise((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error(`Frame ${frame} timeout`)),
+          () => reject(
+            new Error(`Frame ${frame + 1} timeout`)
+          ),
           FRAME_TIMEOUT
         );
       })
@@ -306,7 +378,7 @@ async function renderStills() {
   const times = args.map(Number).filter(Number.isFinite);
 
   if (!times.length) {
-    throw new Error("Masukkan waktu still yang ingin dirender.");
+    throw new Error("Masukkan waktu still.");
   }
 
   const workers = Math.max(
@@ -328,6 +400,7 @@ async function renderStills() {
         while (queue.length) {
           const time = queue.shift();
           const endpoint = `/s${time}`;
+
           const file = path.join(
             output,
             `${time.toFixed(2).padStart(5, "0")}.jpg`
@@ -344,14 +417,16 @@ async function renderStills() {
             await encoder.finished;
           });
 
-          log(`RENDERING STILL ${time}`);
-
           try {
+            log(`RENDERING STILL ${time}`);
+
             await renderFrame(page, time * FPS, endpoint);
             await encoder.finished;
+
             log(`STILL DONE ${time}`);
           } catch (error) {
-            encoder.child.kill("SIGKILL");
+            console.error("STILL ERROR:", error);
+            await stopEncoder(encoder);
             throw error;
           } finally {
             sinks.delete(endpoint);
@@ -404,8 +479,8 @@ async function renderVideo() {
     )
   );
 
-  if (chunkFrames < 1) {
-    throw new Error("CHUNK_FRAMES harus lebih besar dari 0.");
+  if (!Number.isFinite(chunkFrames) || chunkFrames < 1) {
+    throw new Error("CHUNK_FRAMES tidak valid.");
   }
 
   const jobs = [];
@@ -422,6 +497,7 @@ async function renderVideo() {
   }
 
   const workers = Math.min(workerCount, jobs.length);
+  const startedAt = Date.now();
 
   log(
     `RENDER PLAN: ${jobs.length} chunks, ` +
@@ -430,30 +506,27 @@ async function renderVideo() {
   );
 
   let done = 0;
-  const startedAt = Date.now();
-  const chunkFiles = [];
 
-  for (const [start, end] of jobs) {
-    chunkFiles.push(
-      path.join(tempDirectory, `${start}.mp4`)
-    );
+  const chunkFiles = jobs.map(([start]) =>
+    path.join(tempDirectory, `${start}.mp4`)
+  );
+
+  const queue = jobs.filter(([start, end]) => {
+    const part = path.join(tempDirectory, `${start}.mp4`);
+    const marker = path.join(tempDirectory, `${start}.ok`);
 
     if (
       resume &&
-      fs.existsSync(path.join(tempDirectory, `${start}.ok`)) &&
-      fs.existsSync(path.join(tempDirectory, `${start}.mp4`))
+      fs.existsSync(marker) &&
+      fs.existsSync(part) &&
+      fs.statSync(part).size > 0
     ) {
       done += end - start;
-      log(`RESUME: chunk ${start} sudah selesai`);
+      log(`RESUME: chunk ${start} selesai`);
+      return false;
     }
-  }
 
-  const queue = jobs.filter(([start]) => {
-    return !(
-      resume &&
-      fs.existsSync(path.join(tempDirectory, `${start}.ok`)) &&
-      fs.existsSync(path.join(tempDirectory, `${start}.mp4`))
-    );
+    return true;
   });
 
   await Promise.all(
@@ -507,8 +580,14 @@ async function renderVideo() {
 
             sinks.delete(endpoint);
 
-            encoder.child.stdin.end();
-            await encoder.finished;
+            await closeEncoder(encoder);
+
+            if (
+              !fs.existsSync(chunkFile) ||
+              fs.statSync(chunkFile).size === 0
+            ) {
+              throw new Error(`Chunk ${a} kosong.`);
+            }
 
             fs.writeFileSync(doneFile, "ok");
 
@@ -519,7 +598,14 @@ async function renderVideo() {
             );
           } catch (error) {
             sinks.delete(endpoint);
-            encoder.child.kill("SIGKILL");
+
+            console.error(
+              "CHUNK RENDER ERROR:",
+              error.stack ?? error
+            );
+
+            await stopEncoder(encoder);
+
             throw error;
           }
         }
@@ -538,7 +624,7 @@ async function renderVideo() {
       .join("\n")
   );
 
-  log("Menggabungkan semua chunk video...");
+  log("Menggabungkan chunk video...");
 
   execFileSync(
     FFMPEG,
@@ -561,13 +647,13 @@ async function renderVideo() {
     !fs.existsSync(outputAbsolute) ||
     fs.statSync(outputAbsolute).size === 0
   ) {
-    throw new Error("File video tidak berhasil dibuat.");
+    throw new Error("Video output tidak berhasil dibuat.");
   }
 
   log(`VIDEO SELESAI: ${outputAbsolute}`);
   log(`Total frame: ${totalFrames}`);
   log(
-    `Durasi proses: ${((Date.now() - startedAt) / 1000).toFixed(1)} detik`
+    `Durasi proses: ${((Date.now() - startedAt) / 1000).toFixed(1)}s`
   );
 }
 
@@ -582,9 +668,7 @@ try {
   console.error(error.stack ?? error);
   process.exitCode = 1;
 } finally {
-  for (const endpoint of sinks.keys()) {
-    sinks.delete(endpoint);
-  }
+  sinks.clear();
 
   await new Promise(resolve => server.close(resolve));
 }

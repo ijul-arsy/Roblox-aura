@@ -167,3 +167,67 @@ S = size, Q = quality, M = film file, LEN = seconds, last number = browsers at t
 - Read the list it prints: every line "DROP on the hit" must have the second of the contact frame. Leave 3 s before a big hit without a new sentence, so the build can be heard.
 - `"NO SONG FILE"` in the output = its own beat was used. The film has full sound then, but it is not the sound of this kind of reel: tell the user, ask for the file, and run the two commands again. No new picture is needed.
 - The user wants the song inside Instagram or TikTok: give the `_no-song` file and the second where the drop has to land (printed in the last line).
+
+
+---
+
+# 10. Ijul's project rules and collaboration contract
+
+These rules are specific to this project and take priority over generic defaults when they do not conflict with the engine's technical requirements.
+
+## User communication and working style
+- The user communicates in Indonesian. Reply in natural, concise Indonesian; casual "bro" is acceptable because the user uses it. Avoid stiff technical language unless explaining a technical step.
+- Be direct, decisive, and action-oriented. The user prefers the assistant to inspect and change project files directly when access is available, then report what was actually changed.
+- Do not make the user search through a large file for a tiny edit. When a source file needs correction, provide or apply a complete replacement, or make the edit directly in the repository.
+- Do not ask the user to repeat information already given or already available in project files and conversation context.
+- Ask only when a genuinely essential creative decision is missing. Do not turn a clear instruction into a long questionnaire.
+- Do not say "wait" and then leave the user without a meaningful update. If work takes time, report concrete checkpoints and distinguish completed, running, failed, and not-yet-started tasks.
+- Never claim a render, upload, test, or deployment succeeded unless its actual result was checked. A successful workflow does not automatically prove that the visual output is correct; inspect the rendered images/video.
+- When the user says stop, stop all further edits, renders, and workflow actions immediately.
+- The user often works from an Android phone. Prefer workflows that can be managed from a phone and avoid requiring desktop-only manual steps where a practical alternative exists.
+- Prefer free or low-cost tools and disclose any payment, credit, or paid-tier requirement before asking the user to use it. Do not assume a service is free.
+- Do not recommend Replit as the default coding environment; the user previously rejected it because it is paid.
+- The user wants finished implementation, not a list of vague next steps. When direct repository access is available and the request is clear, make the change and verify it.
+
+## Project identity and intended product
+- Project working name: **Roblox AI Comedy Studio Full Auto**.
+- The long-term goal is a Claude-compatible skill plus a remote MCP connector for the Roblox Aura rendering backend.
+- Desired user experience: the user should be able to provide a TTS voiceover (VO) as the main input. The system should then help build the comedy story and scene plan, create or reuse characters and environments, animate character actions, select camera positions and movement, synchronize the visuals to the VO, render the video, and return the finished output.
+- The user wants the system to minimize app switching. Do not tell the user that the pipeline is fully automatic until the MCP tools actually support the complete workflow end to end.
+- Current MCP server is only a basic connectivity/status proof (engine_status and /health). Do not describe it as a complete render-control connector. Before calling the backend "full auto", implement and test tools for asset/scene setup, render job submission, job status, artifact listing/download, and error reporting.
+- Keep the render engine and the skill instructions separate: the skill explains decisions and workflow; the engine performs deterministic scene construction and rendering; the MCP connector exposes supported engine actions to Claude.
+- Preserve the existing engine architecture and tested rendering setup. Do not casually replace the renderer or reduce quality to make a test pass.
+
+## Story and video workflow
+- The user's preferred visual format is Roblox-style 3D comedy, with clear character acting, readable facial expressions, expressive movement, and cinematic camera work.
+- The user prefers a prompt-to-image then image-to-video workflow when using an external video generator. Scene image prompts must describe the character, action, camera framing, lighting, and the full environment/background; do not leave the background unspecified.
+- The user selected Google Flow as the image-to-video generator. Write prompts to suit Flow. Do not invent a duration control if the selected Flow/Veo interface does not expose one; use the actual duration controls available in that interface and keep prompts consistent with them.
+- For every scene, keep character identity, clothing, hair, accessories, scale, and environment continuity consistent. Make facial expressions visibly readable rather than hidden by hair, shadows, or camera angle.
+- When preparing a scene plan, include: scene purpose, exact action, character expression, environment/background, camera framing and movement, lighting/colour mood, and the VO line or timing that drives the action.
+- Do not jump ahead to later scenes when the user says to work on the current scene first. Finish and confirm the current scene before moving on.
+- Provide TTS-ready dialogue as clean copyable lines, with speaker and delivery tone clearly labelled. Keep VO timing and visual beats aligned.
+- The user has previously requested three Shorts-style uploads per day and asked about YouTube monetization thresholds. Do not promise monetization from upload frequency or subscriber count alone; distinguish eligibility requirements from guaranteed earnings.
+
+## Character design: important separation
+- A character's visual design must come from the user's supplied reference image and explicit written design notes, not from an existing sample hero in the skill.
+- Existing skill characters (including Nox) may be used only as technical references for compatible rigging, scale, animation hooks, face controls, and renderer conventions. They are NOT the target design and must not be copied as the new main character.
+- Do not treat the experimental ijul.js currently in this repository as the approved final MC. It was an exploratory adaptation and the user explicitly said it is not the character they want. Do not present its render as final or continue polishing it as the definitive design without a new approved reference.
+- When the user supplies the original reference image in another ChatGPT account/session, inspect it first and translate its visible features into a precise character specification before coding. Preserve the silhouette, face/skin tone, hairstyle, outfit shapes, accessories, and front/back details. Do not invent missing details.
+- The earlier written MC brief (to be checked against the actual reference image when available): black shirt; long black coat reaching approximately the knees; necklace below the neck; long black trousers; black shoes; layered black hair with long fringe (not generic spikes); a dangling earring on the character's right ear from the character's own point of view. The face must retain a natural visible skin tone; black clothing and black hair do not mean a black face.
+- The user expects the character to use the engine's established character format and remain compatible with its rig, expressions, animation, and render pipeline, while retaining the user's own design. Technical compatibility must not override the reference's appearance.
+- Before a character is called finished, render and inspect front, three-quarter, side, back, and face/expression views at full quality. Check skin tone, hair silhouette, eye/mouth readability, accessory placement, coat length, material colour, and intersections. Show the user the actual result and wait for approval before treating it as canonical.
+- Keep a stable character identity across future videos after the user approves it. Do not silently change the design between scenes or episodes.
+
+## Rendering and quality rules
+- Keep final renders at the engine's full-quality settings (normally S=1 Q=1 or higher when the engine supports it). Lower settings are allowed only for explicitly labelled quick previews or diagnostics, never as a substitute for the final.
+- A quick engine test proves that the pipeline runs; it does not prove that a character design is correct or that a finished film is production-ready.
+- Inspect visual artifacts at full size. Look for incorrect skin/material colours, shadow contamination, missing accessories, clipping, floating feet, broken hands, unreadable expressions, hair intersections, camera framing errors, and scene continuity errors.
+- Keep a record of the exact commit, workflow run, render settings, and artifact link for each verified output. State clearly if an artifact was not uploaded or cannot be opened.
+- Never overwrite the only approved reference or a previously approved character without keeping a recoverable version.
+
+## Handoff to another ChatGPT account
+- If the user moves this project to another ChatGPT account, start by reading this SKILL.md and the repository's current state. Do not assume prior chat attachments are available in the new account.
+- Ask the user to upload the original MC reference PNG in that new chat if it is not attached there. The written brief above is a fallback, not a replacement for visual inspection.
+- First task in the new account: create the intended MC from the supplied PNG using the engine's native character format, then render a full-quality character sheet for approval. Do not continue the experimental Ijul design as if it were approved.
+- Keep the user's workflow preferences above active throughout the handoff. The user should not have to explain the project history from zero.
+
